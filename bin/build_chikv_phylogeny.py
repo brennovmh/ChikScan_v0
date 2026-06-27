@@ -25,6 +25,92 @@ SOURCE_ALIASES = {
 KNOWN_REFERENCE_LABELS = {
     "NC_004162.2": ("ECSA", "S27-African-prototype", "wild"),
     "AF369024": ("ECSA", "S27-African-prototype", "wild"),
+    "DQ443544.2": ("ECSA", "IOL_LR2006_OPY1", "vaccine"),
+}
+
+ANCHOR_SIZE = 21
+ANCHOR_STRIDE = 50
+MIN_OVERLAP_FRACTION = 0.7
+KMER_INDEX_CACHE = {}
+MAX_VACCINE_LIKE_DISTANCE = 0.005
+
+DATASET_GENOTYPES = {
+    accession: genotype
+    for genotype, accessions in {
+        "Asian": [
+            "EU703759",
+            "FJ807897",
+            "FN295484",
+            "HE806461",
+            "HM045787",
+            "HM045788",
+            "HM045789",
+            "HM045790",
+            "HM045791",
+            "HM045796",
+            "HM045797",
+            "HM045800",
+            "HM045803",
+            "HM045808",
+            "HM045810",
+            "HM045813",
+            "HM045814",
+            "KF318729",
+            "KP164567",
+            "KP164571",
+            "KP164572",
+            "KT327167",
+            "KY435480",
+            "KY435484",
+            "KY575569",
+        ],
+        "ECSA": [
+            "HM045784",
+            "HM045792",
+            "HM045805",
+            "HM045806",
+            "HM045809",
+            "HM045812",
+            "HM045821",
+            "HM045822",
+            "HM045823",
+            "KP164569",
+            "KU940225",
+            "KX228391",
+            "KY055011",
+            "KY124329",
+            "KY704939",
+            "KY704954",
+            "MG649979",
+            "MG649980",
+            "MG649982",
+            "EU372006",
+            "FN295485",
+            "FN295487",
+            "FR717336",
+            "GQ428213",
+            "GU189061",
+            "GU908223",
+            "JF274082",
+            "KC862329",
+            "KJ796845",
+            "KJ796851",
+            "KJ796852",
+        ],
+        "West_African": [
+            "HM045785",
+            "HM045786",
+            "HM045798",
+            "HM045807",
+            "HM045815",
+            "HM045816",
+            "HM045817",
+            "HM045818",
+            "HM045819",
+            "HM045820",
+        ],
+    }.items()
+    for accession in accessions
 }
 
 
@@ -60,6 +146,12 @@ def normalize_source(value):
     return SOURCE_ALIASES.get(normalized, "unknown")
 
 
+def sample_source_from_nearest(reference_source, distance):
+    if reference_source == "vaccine" and distance > MAX_VACCINE_LIKE_DISTANCE:
+        return "wild"
+    return reference_source
+
+
 def header_metadata(header):
     metadata = {}
     for item in header.replace(";", "|").split("|")[1:]:
@@ -72,6 +164,10 @@ def header_metadata(header):
         metadata.setdefault("genotype", genotype)
         metadata.setdefault("lineage", lineage)
         metadata.setdefault("source", source)
+    if accession in DATASET_GENOTYPES:
+        metadata.setdefault("genotype", DATASET_GENOTYPES[accession])
+        metadata.setdefault("lineage", accession)
+        metadata.setdefault("source", "wild")
     metadata.setdefault("genotype", "unclassified")
     metadata.setdefault("lineage", "unclassified")
     metadata["source"] = normalize_source(metadata.get("source", "unknown"))
@@ -97,17 +193,99 @@ def distance(left, right):
     return mismatches / compared, compared
 
 
+def aligned_distance(left, right):
+    best = None
+    for offset in candidate_offsets(left.upper(), right.upper()):
+        metrics = distance_at_offset(left.upper(), right.upper(), offset)
+        if metrics is None:
+            continue
+        if best is None or (metrics["distance"], -metrics["compared_bases"]) < (
+            best["distance"],
+            -best["compared_bases"],
+        ):
+            best = metrics
+    if best is None:
+        return {"distance": 1.0, "compared_bases": 0, "offset": 0}
+    return best
+
+
+def candidate_offsets(left, right):
+    offsets = [0]
+    if len(left) < ANCHOR_SIZE or len(right) < ANCHOR_SIZE:
+        return offsets
+
+    left_positions = kmer_index(left)
+
+    counts = {}
+    for index in range(0, len(right) - ANCHOR_SIZE + 1, ANCHOR_STRIDE):
+        kmer = right[index:index + ANCHOR_SIZE]
+        if set(kmer) <= set("ACGT"):
+            for left_index in left_positions.get(kmer, [])[:5]:
+                offset = left_index - index
+                counts[offset] = counts.get(offset, 0) + 1
+
+    for offset, count in sorted(counts.items(), key=lambda item: (-item[1], abs(item[0])))[:8]:
+        if offset not in offsets:
+            offsets.append(offset)
+    return offsets
+
+
+def kmer_index(sequence):
+    cached = KMER_INDEX_CACHE.get(sequence)
+    if cached is not None:
+        return cached
+
+    positions = {}
+    for index in range(0, len(sequence) - ANCHOR_SIZE + 1):
+        kmer = sequence[index:index + ANCHOR_SIZE]
+        if set(kmer) <= set("ACGT"):
+            positions.setdefault(kmer, []).append(index)
+    KMER_INDEX_CACHE[sequence] = positions
+    return positions
+
+
+def distance_at_offset(left, right, offset):
+    right_start = max(0, -offset)
+    right_end = min(len(right), len(left) - offset)
+    if right_end <= right_start:
+        return None
+
+    overlap = right_end - right_start
+    if overlap < min(len(left), len(right)) * MIN_OVERLAP_FRACTION:
+        return None
+
+    compared = 0
+    mismatches = 0
+    for right_index in range(right_start, right_end):
+        left_base = left[right_index + offset]
+        right_base = right[right_index]
+        if left_base not in "ACGT" or right_base not in "ACGT":
+            continue
+        compared += 1
+        if left_base != right_base:
+            mismatches += 1
+    if compared == 0:
+        return None
+    return {
+        "distance": mismatches / compared,
+        "compared_bases": compared,
+        "offset": offset,
+    }
+
+
 def nearest_reference(sequence, references):
     best = None
     for reference in references:
-        current_distance, compared = distance(sequence, reference["sequence"])
+        metrics = aligned_distance(sequence, reference["sequence"])
         candidate = {
             "nearest_reference": reference["id"],
-            "nearest_distance": current_distance,
-            "compared_bases": compared,
+            "nearest_distance": metrics["distance"],
+            "compared_bases": metrics["compared_bases"],
             "genotype": reference["genotype"],
             "lineage": reference["lineage"],
-            "source": reference["source"],
+            "source": sample_source_from_nearest(reference["source"], metrics["distance"]),
+            "_nearest_sequence": reference["sequence"],
+            "_offset": metrics["offset"],
         }
         if best is None or candidate["nearest_distance"] < best["nearest_distance"]:
             best = candidate
@@ -124,6 +302,19 @@ def nearest_reference(sequence, references):
     return best
 
 
+def project_to_reference(query, reference, offset):
+    if not reference:
+        return query
+    bases = []
+    for index in range(len(reference)):
+        query_index = index + offset
+        if 0 <= query_index < len(query):
+            bases.append(query[query_index])
+        else:
+            bases.append("N")
+    return "".join(bases)
+
+
 def write_alignment(records, output):
     with open(output, "w") as handle:
         for record in records:
@@ -133,7 +324,23 @@ def write_alignment(records, output):
                 handle.write(sequence[index:index + 80] + "\n")
 
 
-def write_distance_matrix(records, output):
+def distance_key(left, right):
+    return tuple(sorted([left, right]))
+
+
+def pairwise_distances(records):
+    distances = {}
+    for index, left in enumerate(records):
+        for right in records[index:]:
+            if left["tree_label"] == right["tree_label"]:
+                value = 0.0
+            else:
+                value = aligned_distance(left["sequence"], right["sequence"])["distance"]
+            distances[distance_key(left["tree_label"], right["tree_label"])] = value
+    return distances
+
+
+def write_distance_matrix(records, output, distances):
     names = [record["tree_label"] for record in records]
     with open(output, "w", newline="") as handle:
         writer = csv.writer(handle)
@@ -141,7 +348,7 @@ def write_distance_matrix(records, output):
         for left in records:
             row = [left["tree_label"]]
             for right in records:
-                row.append(f"{distance(left['sequence'], right['sequence'])[0]:.6f}")
+                row.append(f"{distances[distance_key(left['tree_label'], right['tree_label'])]:.6f}")
             writer.writerow(row)
 
 
@@ -164,7 +371,7 @@ def write_metadata(records, output):
             writer.writerow({field: record.get(field, "") for field in fieldnames})
 
 
-def upgma(records):
+def upgma(records, distances):
     if len(records) == 1:
         return f"{records[0]['tree_label']}:0.000000;"
 
@@ -182,7 +389,7 @@ def upgma(records):
         values = []
         for left_member in clusters[left]["members"]:
             for right_member in clusters[right]["members"]:
-                values.append(distance(sequences[left_member], sequences[right_member])[0])
+                values.append(distances[distance_key(left_member, right_member)])
         return sum(values) / len(values)
 
     counter = 0
@@ -216,7 +423,7 @@ def upgma(records):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--consensus", nargs="+", required=True)
+    parser.add_argument("--consensus", nargs="*", default=[])
     parser.add_argument("--reference")
     parser.add_argument("--alignment", required=True)
     parser.add_argument("--distances", required=True)
@@ -248,11 +455,13 @@ def main():
         for header, sequence in parse_fasta(path):
             record_id = header_id(header)
             inferred = nearest_reference(sequence, references)
+            nearest_sequence = inferred.pop("_nearest_sequence", "")
+            offset = inferred.pop("_offset", 0)
             records.append(
                 {
                     "record_id": record_id,
                     "role": "sample",
-                    "sequence": sequence,
+                    "sequence": project_to_reference(sequence, nearest_sequence, offset),
                     **inferred,
                 }
             )
@@ -273,11 +482,12 @@ def main():
     if not deduplicated:
         raise ValueError("No FASTA records were provided")
 
+    distances = pairwise_distances(deduplicated)
     write_alignment(deduplicated, args.alignment)
-    write_distance_matrix(deduplicated, args.distances)
+    write_distance_matrix(deduplicated, args.distances, distances)
     write_metadata(deduplicated, args.metadata)
     with open(args.tree, "w") as handle:
-        handle.write(upgma(deduplicated) + "\n")
+        handle.write(upgma(deduplicated, distances) + "\n")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ workflow {
         ChikScan
 
         Usage:
-          nextflow run . --input samplesheet.csv --outdir results -profile docker
+          nextflow run brennovmh/ChikScan -r main --input samplesheet.csv --outdir results -profile docker
 
         Required arguments:
           --input    CSV samplesheet with columns: sample,fastq_1,fastq_2
@@ -19,7 +19,8 @@ workflow {
         Reference arguments:
           --reference_fasta  FASTA reference panel used by downstream CHIKV modules
           --reference_gff    Optional GFF annotation for reference panel records
-          --genotype_references  Optional FASTA with genotype, lineage, and source labels in headers
+          --genotype_references  Optional FASTA used for nearest-reference genotype assignment
+          --phylogeny_references Optional FASTA dataset used as the batch phylogeny reference panel
 
         Optional arguments:
           --skip_fastqc   Skip FastQC before and after trimming
@@ -33,6 +34,7 @@ workflow {
           --skip_phylogeny   Skip batch distance tree generation
           --skip_report      Skip final batch HTML/PDF report
           --min_consensus_depth  Minimum depth for unmasked consensus bases
+          --min_phylogeny_depth  Minimum mean depth required to include a sample in phylogeny
         """.stripIndent()
         return
     }

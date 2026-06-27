@@ -32,7 +32,12 @@
         "genotype_references": {
           "type": "string",
           "format": "file-path",
-          "description": "Optional curated FASTA for nearest-reference genotype/lineage and wild/vaccine source assignment. Defaults to the bundled CHIKV genotype panel. Headers must include genotype=, lineage=, and source=wild or source=vaccine labels."
+          "description": "Optional curated FASTA for nearest-reference genotype assignment. Defaults to the bundled curated CHIKV genotype reference panel."
+        },
+        "phylogeny_references": {
+          "type": "string",
+          "format": "file-path",
+          "description": "Optional curated FASTA used as the reference dataset in batch phylogeny. Defaults to the bundled CHIKV phylogeny dataset, including the vaccine-source reference."
         }
       },
       "required": ["input", "outdir"]
@@ -85,6 +90,11 @@
           "type": "integer",
           "minimum": 0,
           "description": "Minimum depth required to keep a consensus base unmasked."
+        },
+        "min_phylogeny_depth": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minimum mean depth of coverage required for a sample consensus to be included in the batch phylogeny."
         }
       }
     }

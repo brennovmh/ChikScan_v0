@@ -1,6 +1,6 @@
 # Citations
 
-ChikScan currently uses or plans to use the following tools:
+ChikScan currently uses the following tools:
 
 - Nextflow
 - FastQC

@@ -19,9 +19,11 @@ process PHYLOGENY {
     path "versions.yml", emit: versions
 
     script:
+    def consensus_files = consensuses ? (consensuses instanceof List ? consensuses : [consensuses]) : []
+    def consensus_args = consensus_files.join(' ')
     """
     build_chikv_phylogeny.py \
-        --consensus ${consensuses} \
+        --consensus ${consensus_args} \
         --reference "$reference" \
         --alignment chikscan.alignment.fasta \
         --distances chikscan.distance_matrix.csv \

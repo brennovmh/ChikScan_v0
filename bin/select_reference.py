@@ -86,6 +86,25 @@ def write_fasta(header, sequence, output):
             handle.write(sequence[index:index + 80] + "\n")
 
 
+def write_selection_report(rows, output):
+    with open(output, "w", newline="") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "sample_id",
+                "reference_id",
+                "score",
+                "total_kmers",
+                "matched_reads",
+                "read_count",
+                "kmer_identity",
+                "selected",
+            ],
+        )
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--sample-id", required=True)
@@ -95,6 +114,11 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--kmer-size", type=int, default=31)
     parser.add_argument("--max-reads", type=int, default=10000)
+    parser.add_argument(
+        "--allow-no-match",
+        action="store_true",
+        help="Write the selection report and exit successfully when no reference matches.",
+    )
     args = parser.parse_args()
 
     references = parse_fasta(args.references)
@@ -124,30 +148,25 @@ def main():
         if best is None or candidate[:4] > best[:4]:
             best = candidate
 
+    write_selection_report(rows, args.output)
+
     if best is None or best[0] == 0:
+        if args.allow_no_match:
+            print(
+                f"WARNING: No reference k-mer matches found for sample {args.sample_id}; "
+                f"using fallback reference {best[3]} for downstream alignment.",
+                file=sys.stderr,
+            )
+            write_fasta(best[4], best[5], args.selected_fasta)
+            return
         raise ValueError("No reference k-mer matches found for sample")
 
     for row in rows:
         if row["reference_id"] == best[3]:
             row["selected"] = "true"
 
+    write_selection_report(rows, args.output)
     write_fasta(best[4], best[5], args.selected_fasta)
-    with open(args.output, "w", newline="") as handle:
-        writer = csv.DictWriter(
-            handle,
-            fieldnames=[
-                "sample_id",
-                "reference_id",
-                "score",
-                "total_kmers",
-                "matched_reads",
-                "read_count",
-                "kmer_identity",
-                "selected",
-            ],
-        )
-        writer.writeheader()
-        writer.writerows(rows)
 
 
 if __name__ == "__main__":

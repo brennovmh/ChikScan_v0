@@ -41,82 +41,47 @@ ChikScan currently performs:
 
 ## Subway Map
 
-```mermaid
-flowchart LR
-    FASTQ["FASTQ reads"]:::input
-    SHEET["samplesheet.csv"]:::input
-    VALIDATE["Validate samplesheet"]:::qc
-    MERGE["Merge lanes"]:::qc
-    FQC1["FastQC\npre-trim"]:::qc
-    FASTP["fastp\ntrim/filter"]:::qc
-    FQC2["FastQC\npost-trim"]:::qc
-    MQC["MultiQC"]:::qc
-    REFPREP["Validate reference panel"]:::ref
-    SELECT["Select best reference"]:::ref
-    ALIGN["BWA-MEM alignment"]:::align
-    BAM["Sorted BAM\nstats"]:::align
-    DEPTH["Depth + genome coverage"]:::coverage
-    GENE["Gene/domain coverage"]:::coverage
-    CONS["Masked consensus"]:::variants
-    VCF["VCF + variant tables"]:::variants
-    AA["Amino-acid mutations"]:::variants
-    GT["Genotype/source call"]:::interpret
-    TREE["Batch phylogeny"]:::interpret
-    SUMMARY["Sample + batch summaries"]:::report
-    REPORT["HTML/PDF report"]:::report
-    RESULTS["Results directory"]:::report
+![ChikScan metro map](docs/chikscan_metro.svg)
 
-    SHEET --> VALIDATE
-    FASTQ --> VALIDATE --> MERGE --> FQC1 --> FASTP --> FQC2 --> SELECT
-    FQC1 --> MQC
-    FASTP --> MQC
-    FQC2 --> MQC
-    REFPREP --> SELECT --> ALIGN --> BAM --> DEPTH
-    DEPTH --> GENE
-    DEPTH --> CONS --> VCF --> AA
-    CONS --> GT
-    CONS --> TREE
-    BAM --> SUMMARY
-    DEPTH --> SUMMARY
-    GENE --> SUMMARY
-    VCF --> SUMMARY
-    SUMMARY --> REPORT
-    GT --> REPORT
-    TREE --> REPORT
-    MQC --> RESULTS
-    REPORT --> RESULTS
+The editable map source is stored in `docs/chikscan_metro.mmd` for
+[`nf-metro`](https://github.com/pinin4fjords/nf-metro). The checked-in SVG is a
+lightweight static version for README rendering.
 
-    classDef input fill:#f5f5f5,stroke:#555,color:#111;
-    classDef qc fill:#e8f4ff,stroke:#2b6cb0,color:#111;
-    classDef ref fill:#fff4d6,stroke:#b7791f,color:#111;
-    classDef align fill:#efe8ff,stroke:#6b46c1,color:#111;
-    classDef coverage fill:#e6fffa,stroke:#2c7a7b,color:#111;
-    classDef variants fill:#ffe8ec,stroke:#c53030,color:#111;
-    classDef interpret fill:#eafbea,stroke:#2f855a,color:#111;
-    classDef report fill:#f0f0ff,stroke:#434190,color:#111;
+```bash
+python3 -m pip install --user nf-metro
+
+nf-metro render docs/chikscan_metro.mmd \
+  -o docs/chikscan_metro.svg \
+  --format svg \
+  --theme light \
+  --logo assets/report/chikscan_logo.png
 ```
 
 ## Quick Start
 
-Run ChikScan with Docker:
+Run ChikScan directly from GitHub with Docker. No local clone is required:
 
 ```bash
-nextflow run . \
+nextflow run brennovmh/ChikScan \
+  -r main \
   -profile docker \
   --input samplesheet.csv \
   --outdir results
 ```
 
+Nextflow uses the `owner/repository` form for GitHub-hosted pipelines, so the
+public pipeline name is `brennovmh/ChikScan` rather than just `ChikScan`.
+
 Run the bundled lightweight test dataset:
 
 ```bash
-nextflow run . -profile docker,test
+nextflow run brennovmh/ChikScan -r main -profile docker,test
 ```
 
 Print the built-in help message:
 
 ```bash
-nextflow run . --help
+nextflow run brennovmh/ChikScan -r main --help
 ```
 
 ## Requirements
@@ -131,7 +96,7 @@ nextflow run . --help
 Docker is the recommended profile for routine local execution:
 
 ```bash
-nextflow run . -profile docker --input samplesheet.csv --outdir results
+nextflow run brennovmh/ChikScan -r main -profile docker --input samplesheet.csv --outdir results
 ```
 
 ## Input
@@ -166,7 +131,8 @@ ChikScan ships with default CHIKV reference files:
 Override references when using a curated local panel:
 
 ```bash
-nextflow run . \
+nextflow run brennovmh/ChikScan \
+  -r main \
   -profile docker \
   --input samplesheet.csv \
   --outdir results \
@@ -262,7 +228,7 @@ See [Output Documentation](docs/output.md) for the full output structure.
 | `--skip_phylogeny` | `false` | Skip batch distance-tree generation. |
 | `--skip_report` | `false` | Skip final batch HTML/PDF report generation. |
 | `--min_consensus_depth` | `10` | Minimum depth required to keep a consensus base unmasked. |
-| `--min_phylogeny_breadth_1x` | `0.8` | Minimum 1x genome breadth required to include a sample in phylogeny. |
+| `--min_phylogeny_depth` | `10` | Minimum mean depth of coverage required to include a sample in phylogeny. |
 
 ## Profiles
 
@@ -277,8 +243,11 @@ See [Output Documentation](docs/output.md) for the full output structure.
 Profiles can be combined:
 
 ```bash
-nextflow run . -profile docker,test
+nextflow run brennovmh/ChikScan -r main -profile docker,test
 ```
+
+For local development from a cloned checkout, replace `brennovmh/ChikScan -r main`
+with `.`.
 
 ## Documentation
 
@@ -288,14 +257,6 @@ nextflow run . -profile docker,test
 - [Development Notes](docs/development.md)
 - [Changelog](CHANGELOG.md)
 - [Citations](CITATIONS.md)
-
-## Current Status
-
-ChikScan is an executable development pipeline. Genotype and source assignment
-are implemented as nearest-reference comparisons and depend on the supplied
-curated reference FASTA. Phylogeny generation uses the bundled curated CHIKV
-dataset by default and excludes low-coverage sample consensuses according to
-`--min_phylogeny_breadth_1x`.
 
 ## Citation
 

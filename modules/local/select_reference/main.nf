@@ -26,7 +26,8 @@ process SELECT_REFERENCE {
         --reads $readArgs \
         --references "$reference_fasta" \
         --selected-fasta ${meta.id}.selected_reference.fasta \
-        --output ${meta.id}.reference_selection.csv
+        --output ${meta.id}.reference_selection.csv \
+        --allow-no-match
 
     cat > versions.yml <<-END_VERSIONS
     "${task.process}":

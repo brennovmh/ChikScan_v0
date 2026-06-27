@@ -23,6 +23,86 @@ FIELDNAMES = [
 KNOWN_REFERENCE_LABELS = {
     "NC_004162.2": ("ECSA", "S27-African-prototype", "wild"),
     "AF369024": ("ECSA", "S27-African-prototype", "wild"),
+    "DQ443544.2": ("ECSA", "IOL_LR2006_OPY1", "vaccine"),
+}
+
+DATASET_GENOTYPES = {
+    accession: genotype
+    for genotype, accessions in {
+        "Asian": [
+            "EU703759",
+            "FJ807897",
+            "FN295484",
+            "HE806461",
+            "HM045787",
+            "HM045788",
+            "HM045789",
+            "HM045790",
+            "HM045791",
+            "HM045796",
+            "HM045797",
+            "HM045800",
+            "HM045803",
+            "HM045808",
+            "HM045810",
+            "HM045813",
+            "HM045814",
+            "KF318729",
+            "KP164567",
+            "KP164571",
+            "KP164572",
+            "KT327167",
+            "KY435480",
+            "KY435484",
+            "KY575569",
+        ],
+        "ECSA": [
+            "HM045784",
+            "HM045792",
+            "HM045805",
+            "HM045806",
+            "HM045809",
+            "HM045812",
+            "HM045821",
+            "HM045822",
+            "HM045823",
+            "KP164569",
+            "KU940225",
+            "KX228391",
+            "KY055011",
+            "KY124329",
+            "KY704939",
+            "KY704954",
+            "MG649979",
+            "MG649980",
+            "MG649982",
+            "EU372006",
+            "FN295485",
+            "FN295487",
+            "FR717336",
+            "GQ428213",
+            "GU189061",
+            "GU908223",
+            "JF274082",
+            "KC862329",
+            "KJ796845",
+            "KJ796851",
+            "KJ796852",
+        ],
+        "West_African": [
+            "HM045785",
+            "HM045786",
+            "HM045798",
+            "HM045807",
+            "HM045815",
+            "HM045816",
+            "HM045817",
+            "HM045818",
+            "HM045819",
+            "HM045820",
+        ],
+    }.items()
+    for accession in accessions
 }
 
 
@@ -40,6 +120,12 @@ SOURCE_ALIASES = {
     "live-attenuated": "vaccine",
     "live_attenuated": "vaccine",
 }
+
+ANCHOR_SIZE = 21
+ANCHOR_STRIDE = 50
+MIN_OVERLAP_FRACTION = 0.7
+KMER_INDEX_CACHE = {}
+MAX_VACCINE_LIKE_DISTANCE = 0.005
 
 
 def parse_fasta(path):
@@ -81,6 +167,12 @@ def header_metadata(header):
         metadata.setdefault("genotype", genotype)
         metadata.setdefault("lineage", lineage)
         metadata.setdefault("source", source)
+    if accession in DATASET_GENOTYPES:
+        metadata.setdefault("genotype", DATASET_GENOTYPES[accession])
+        metadata.setdefault("lineage", accession)
+        metadata.setdefault("source", "wild")
+    metadata.setdefault("genotype", "unclassified")
+    metadata.setdefault("lineage", "unclassified")
     metadata["source"] = normalize_source(metadata.get("source", "unknown"))
     return metadata
 
@@ -92,11 +184,80 @@ def normalize_source(value):
     return SOURCE_ALIASES.get(normalized, "unknown")
 
 
+def sample_source_from_nearest(reference_source, distance):
+    if reference_source == "vaccine" and distance > MAX_VACCINE_LIKE_DISTANCE:
+        return "wild"
+    return reference_source
+
+
 def compare_sequences(query, reference):
+    best = None
+    for offset in candidate_offsets(query.upper(), reference.upper()):
+        metrics = compare_at_offset(query.upper(), reference.upper(), offset)
+        if metrics is None:
+            continue
+        if best is None or (
+            metrics["distance"],
+            -metrics["compared_bases"],
+        ) < (
+            best["distance"],
+            -best["compared_bases"],
+        ):
+            best = metrics
+    return best
+
+
+def candidate_offsets(query, reference):
+    offsets = [0]
+    if len(query) < ANCHOR_SIZE or len(reference) < ANCHOR_SIZE:
+        return offsets
+
+    query_positions = kmer_index(query)
+
+    counts = {}
+    for index in range(0, len(reference) - ANCHOR_SIZE + 1, ANCHOR_STRIDE):
+        kmer = reference[index:index + ANCHOR_SIZE]
+        if set(kmer) <= set("ACGT"):
+            for query_index in query_positions.get(kmer, [])[:5]:
+                offset = query_index - index
+                counts[offset] = counts.get(offset, 0) + 1
+
+    for offset, count in sorted(counts.items(), key=lambda item: (-item[1], abs(item[0])))[:8]:
+        if offset not in offsets:
+            offsets.append(offset)
+    return offsets
+
+
+def kmer_index(sequence):
+    cached = KMER_INDEX_CACHE.get(sequence)
+    if cached is not None:
+        return cached
+
+    positions = {}
+    for index in range(0, len(sequence) - ANCHOR_SIZE + 1):
+        kmer = sequence[index:index + ANCHOR_SIZE]
+        if set(kmer) <= set("ACGT"):
+            positions.setdefault(kmer, []).append(index)
+    KMER_INDEX_CACHE[sequence] = positions
+    return positions
+
+
+def compare_at_offset(query, reference, offset):
+    reference_start = max(0, -offset)
+    reference_end = min(len(reference), len(query) - offset)
+    if reference_end <= reference_start:
+        return None
+
+    overlap = reference_end - reference_start
+    if overlap < min(len(query), len(reference)) * MIN_OVERLAP_FRACTION:
+        return None
+
     compared = 0
     mismatches = 0
-    ambiguous = 0
-    for query_base, reference_base in zip(query.upper(), reference.upper()):
+    ambiguous = max(len(query), len(reference)) - overlap
+    for reference_index in range(reference_start, reference_end):
+        query_base = query[reference_index + offset]
+        reference_base = reference[reference_index]
         if query_base in "N-" or reference_base in "N-":
             ambiguous += 1
             continue
@@ -114,6 +275,7 @@ def compare_sequences(query, reference):
         "distance": distance,
         "compared_bases": compared,
         "ambiguous_bases": ambiguous,
+        "offset": offset,
     }
 
 
@@ -149,11 +311,25 @@ def assign(sample_id, consensus, references):
 
     genotype = best.get("genotype", "unclassified")
     lineage = best.get("lineage", "unclassified")
-    source = best.get("source", "unknown")
+    reference_source = best.get("source", "unknown")
+    source = sample_source_from_nearest(reference_source, best["distance"])
     status = "assigned" if genotype != "unclassified" else "nearest_reference_only"
     note = ""
     if len(references) == 1:
         note = "Only one genotype reference was available; assignment is nearest-reference only"
+    if reference_source == "vaccine" and source != "vaccine":
+        note = "; ".join(
+            item
+            for item in [
+                note,
+                (
+                    "Nearest reference is vaccine-labeled, but distance exceeds "
+                    f"vaccine-like threshold ({MAX_VACCINE_LIKE_DISTANCE:.3f}); "
+                    "sample source reported as wild"
+                ),
+            ]
+            if item
+        )
     if source == "unknown":
         note = "; ".join(
             item for item in [note, "Nearest reference has no wild/vaccine source label"] if item

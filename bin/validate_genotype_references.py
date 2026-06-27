@@ -8,6 +8,84 @@ import sys
 
 VALID_SEQUENCE = re.compile(r"^[ACGTRYSWKMBDHVNacgtryswkmbdhvn.-]+$")
 VALID_SOURCES = {"wild", "vaccine"}
+DATASET_GENOTYPES = {
+    accession: genotype
+    for genotype, accessions in {
+        "Asian": [
+            "EU703759",
+            "FJ807897",
+            "FN295484",
+            "HE806461",
+            "HM045787",
+            "HM045788",
+            "HM045789",
+            "HM045790",
+            "HM045791",
+            "HM045796",
+            "HM045797",
+            "HM045800",
+            "HM045803",
+            "HM045808",
+            "HM045810",
+            "HM045813",
+            "HM045814",
+            "KF318729",
+            "KP164567",
+            "KP164571",
+            "KP164572",
+            "KT327167",
+            "KY435480",
+            "KY435484",
+            "KY575569",
+        ],
+        "ECSA": [
+            "HM045784",
+            "HM045792",
+            "HM045805",
+            "HM045806",
+            "HM045809",
+            "HM045812",
+            "HM045821",
+            "HM045822",
+            "HM045823",
+            "KP164569",
+            "KU940225",
+            "KX228391",
+            "KY055011",
+            "KY124329",
+            "KY704939",
+            "KY704954",
+            "MG649979",
+            "MG649980",
+            "MG649982",
+            "EU372006",
+            "FN295485",
+            "FN295487",
+            "FR717336",
+            "GQ428213",
+            "GU189061",
+            "GU908223",
+            "JF274082",
+            "KC862329",
+            "KJ796845",
+            "KJ796851",
+            "KJ796852",
+        ],
+        "West_African": [
+            "HM045785",
+            "HM045786",
+            "HM045798",
+            "HM045807",
+            "HM045815",
+            "HM045816",
+            "HM045817",
+            "HM045818",
+            "HM045819",
+            "HM045820",
+        ],
+    }.items()
+    for accession in accessions
+}
 SOURCE_ALIASES = {
     "wild": "wild",
     "wild-type": "wild",
@@ -35,6 +113,11 @@ def parse_metadata(header):
         if "=" in item:
             key, value = item.split("=", 1)
             metadata[key.strip().lower()] = value.strip()
+    ref_id = record_id(header)
+    if ref_id in DATASET_GENOTYPES:
+        metadata.setdefault("genotype", DATASET_GENOTYPES[ref_id])
+        metadata.setdefault("lineage", ref_id)
+        metadata.setdefault("source", "wild")
     return metadata
 
 

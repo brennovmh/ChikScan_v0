@@ -22,6 +22,20 @@ include { GENOTYPE           } from '../modules/local/genotype'
 include { PHYLOGENY          } from '../modules/local/phylogeny'
 include { FINAL_REPORT       } from '../modules/local/final_report'
 
+def coverageMeanDepth(summary) {
+    def lines = summary.readLines()
+    if (lines.size() < 2) {
+        return 0.0
+    }
+    def headers = lines[0].split(',', -1)
+    def values = lines[1].split(',', -1)
+    def index = headers.findIndexOf { it == 'mean_depth' }
+    if (index < 0 || index >= values.size() || !values[index]) {
+        return 0.0
+    }
+    return values[index] as Double
+}
+
 workflow CHIKSCAN {
     main:
     ch_versions = Channel.empty()
@@ -103,6 +117,10 @@ workflow CHIKSCAN {
         ch_genotype_references = ch_reference_fasta
     }
 
+    ch_phylogeny_references = params.phylogeny_references
+        ? Channel.value(file(params.phylogeny_references, checkIfExists: true))
+        : ch_genotype_references
+
     if (!params.skip_alignment) {
         SELECT_REFERENCE(ch_trimmed_reads, ch_reference_fasta)
         ch_versions = ch_versions.mix(SELECT_REFERENCE.out.versions)
@@ -140,9 +158,14 @@ workflow CHIKSCAN {
 
             if (!params.skip_phylogeny) {
                 ch_phylogeny_consensuses = BCFTOOLS_CONSENSUS.out.consensus
-                    .map { meta, consensus -> consensus }
+                    .join(SAMTOOLS_DEPTH.out.summary)
+                    .filter { meta, consensus, coverage_summary ->
+                        coverageMeanDepth(coverage_summary) >= params.min_phylogeny_depth
+                    }
+                    .map { meta, consensus, coverage_summary -> consensus }
                     .collect()
-                PHYLOGENY(ch_phylogeny_consensuses, ch_genotype_references)
+                    .ifEmpty([])
+                PHYLOGENY(ch_phylogeny_consensuses, ch_phylogeny_references)
                 ch_versions = ch_versions.mix(PHYLOGENY.out.versions)
             }
         }

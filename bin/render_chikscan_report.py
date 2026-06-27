@@ -41,6 +41,10 @@ def html_table(rows):
     )
 
 
+def without_lineage(rows):
+    return [{key: value for key, value in row.items() if key != "lineage"} for row in rows]
+
+
 def to_float(value, default=0.0):
     try:
         return float(value)
@@ -361,6 +365,29 @@ def draw_tree_edges(node, scale_x, scale_y, x_offset, y_offset, elements):
         draw_tree_edges(child, scale_x, scale_y, x_offset, y_offset, elements)
 
 
+def phylogeny_sample_note(sample_rows, metadata_rows):
+    reported = {row.get("sample_id", "") for row in sample_rows if row.get("sample_id", "")}
+    included = {
+        row.get("record_id", "")
+        for row in metadata_rows
+        if row.get("role") == "sample" and row.get("record_id", "")
+    }
+    if not reported:
+        return ""
+    missing = sorted(reported - included)
+    if not missing:
+        return '<p class="section-note">Analysis samples included in the phylogeny are highlighted with a teal row. Vaccine-source references use an orange outlined marker.</p>'
+    preview = ", ".join(missing[:5])
+    if len(missing) > 5:
+        preview += f", +{len(missing) - 5} more"
+    return (
+        '<p class="section-note">Analysis samples included in the phylogeny are highlighted with a teal row. '
+        'Vaccine-source references use an orange outlined marker. '
+        f'{len(missing)} sample(s) from the batch were not included in the tree, usually because their mean depth '
+        f'was below <code>--min_phylogeny_depth</code>: {html.escape(preview)}.</p>'
+    )
+
+
 def tree_figure(metadata_rows, tree, css_class="tree-figure"):
     if not metadata_rows:
         return "<p>No phylogeny metadata available.</p>"
@@ -370,8 +397,19 @@ def tree_figure(metadata_rows, tree, css_class="tree-figure"):
 
     leaf_nodes = leaves(root)
     rows_by_label = metadata_by_label(metadata_rows)
+    rows_by_record_id = {
+        row.get("record_id", ""): row
+        for row in metadata_rows
+        if row.get("record_id", "")
+    }
     ordered_labels = [leaf["label"] for leaf in leaf_nodes]
-    longest_label = max((text_width(label) for label in ordered_labels), default=0)
+    longest_label = max(
+        (
+            text_width(rows_by_label.get(label, {}).get("record_id") or label)
+            for label in ordered_labels
+        ),
+        default=0,
+    )
     width = max(1080, 520 + longest_label + 560)
     row_height = 34
     top = 54
@@ -390,13 +428,29 @@ def tree_figure(metadata_rows, tree, css_class="tree-figure"):
     elements = [
         f'<svg class="{css_class}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" aria-label="Phylogeny with wild vaccine labels">',
         f'<rect x="0" y="0" width="{width}" height="100%" fill="#ffffff"/>',
-        '<text x="32" y="24" class="svg-title">Phylogeny source labels</text>',
+        '<text x="32" y="24" class="svg-title">Phylogeny proximity view</text>',
     ]
 
     for source, color in SOURCE_COLORS.items():
-        legend_x = width - 360 + list(SOURCE_COLORS).index(source) * 110
+        legend_x = width - 520 + list(SOURCE_COLORS).index(source) * 92
         elements.append(f'<circle cx="{legend_x}" cy="20" r="6" fill="{color}"/>')
         elements.append(f'<text x="{legend_x + 12}" y="24" class="svg-label">{html.escape(source)}</text>')
+    elements.extend(
+        [
+            f'<rect x="{width - 230}" y="12" width="18" height="14" rx="3" fill="#dff3f1" stroke="#0f766e"/>',
+            f'<text x="{width - 206}" y="24" class="svg-label">analysis sample</text>',
+            f'<circle cx="{width - 78}" cy="20" r="7" fill="#ffffff" stroke="{SOURCE_COLORS["vaccine"]}" stroke-width="3"/>',
+            f'<text x="{width - 64}" y="24" class="svg-label">vaccine ref</text>',
+        ]
+    )
+
+    for label in ordered_labels:
+        row = rows_by_label.get(label, {"tree_label": label, "source": "unknown"})
+        if row.get("role") == "sample":
+            y = top + y_positions[label] * row_height
+            elements.append(
+                f'<rect x="24" y="{y - 13}" width="{width - 48}" height="26" rx="4" fill="#dff3f1" stroke="#b8e2df"/>'
+            )
 
     draw_tree_edges(root, scale_x, scale_y, left, top, elements)
 
@@ -406,20 +460,37 @@ def tree_figure(metadata_rows, tree, css_class="tree-figure"):
         source = row.get("source") or "unknown"
         color = SOURCE_COLORS.get(source, SOURCE_COLORS["unknown"])
         genotype = row.get("genotype") or "unclassified"
-        lineage = row.get("lineage") or "unclassified"
         role = row.get("role") or "record"
         nearest = row.get("nearest_reference") or ""
+        nearest_distance = row.get("nearest_distance") or ""
+        nearest_source = rows_by_record_id.get(nearest, {}).get("source", "")
+        display_label = row.get("record_id") or label
+        is_sample = role == "sample"
+        is_vaccine = source == "vaccine"
 
         elements.extend(
             [
-                f'<circle cx="{label_x - 12}" cy="{y}" r="5" fill="{color}"/>',
-                f'<text x="{label_x}" y="{y + 4}" class="svg-label">{html.escape(label)}</text>',
-                f'<text x="{meta_x}" y="{y + 4}" class="svg-meta">{html.escape(role)} | {html.escape(source)} | {html.escape(genotype)} | {html.escape(lineage)}</text>',
+                f'<circle cx="{label_x - 12}" cy="{y}" r="6" fill="{color}"/>',
+                f'<text x="{label_x}" y="{y + 4}" class="svg-label{" strong" if is_sample else ""}">{html.escape(display_label)}</text>',
+                f'<text x="{meta_x}" y="{y + 4}" class="svg-meta">{html.escape(role)} | {html.escape(source)} | {html.escape(genotype)}</text>',
             ]
         )
+        if is_vaccine:
+            elements.extend(
+                [
+                    f'<circle cx="{label_x - 12}" cy="{y}" r="9" fill="none" stroke="{SOURCE_COLORS["vaccine"]}" stroke-width="2.5"/>',
+                    f'<rect x="{meta_x - 78}" y="{y - 10}" width="64" height="17" rx="3" fill="#fff4e6" stroke="{SOURCE_COLORS["vaccine"]}"/>',
+                    f'<text x="{meta_x - 70}" y="{y + 3}" class="svg-meta">VACCINE</text>',
+                ]
+            )
         if nearest:
+            nearest_label = f"nearest={nearest}"
+            if nearest_distance:
+                nearest_label += f" d={nearest_distance}"
+            if nearest_source == "vaccine":
+                nearest_label += " | nearest vaccine reference"
             elements.append(
-                f'<text x="{nearest_x}" y="{y + 4}" class="svg-meta">nearest={html.escape(nearest)}</text>'
+                f'<text x="{nearest_x}" y="{y + 4}" class="svg-meta">{html.escape(nearest_label)}</text>'
             )
 
     if tree:
@@ -552,6 +623,7 @@ def coverage_section(sample_rows, gene_rows):
 def write_html(output, sample_rows, genotype_rows, tree, phylogeny_rows, gene_rows, phylogeny_svg, logo=None):
     alerts = alert_rows(sample_rows, genotype_rows)
     phylogeny = tree_figure(phylogeny_rows, tree)
+    phylogeny_note = phylogeny_sample_note(sample_rows, phylogeny_rows)
     findings = report_findings(sample_rows, genotype_rows, alerts)
     generated_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     logo_src = image_data_uri(logo)
@@ -637,13 +709,14 @@ def write_html(output, sample_rows, genotype_rows, tree, phylogeny_rows, gene_ro
     {html_table(sample_rows)}
 
     <h2>Genotyping</h2>
-    {html_table(genotype_rows)}
+    {html_table(without_lineage(genotype_rows))}
 
     <h2>Phylogeny</h2>
+    {phylogeny_note}
     <div class="figure-wrap">{phylogeny}</div>
 
     <h2>Phylogeny Metadata</h2>
-    {html_table(phylogeny_rows)}
+    {html_table(without_lineage(phylogeny_rows))}
 
     <h2>Newick</h2>
     <pre>{html.escape(tree or 'No tree available.')}</pre>
@@ -671,6 +744,30 @@ def pdf_text(x, y, text, size=10, font="F1", color="#152331"):
     return f"BT /{font} {size} Tf {pdf_rgb(color)} rg {x:.1f} {y:.1f} Td ({safe}) Tj ET"
 
 
+def pdf_text_width(text, size):
+    width = 0.0
+    for character in str(text or ""):
+        if character in "il.,:;|!":
+            width += 0.25
+        elif character in "mwMW@#%&":
+            width += 0.85
+        elif character in "_-/\\":
+            width += 0.45
+        elif character.isupper() or character.isdigit():
+            width += 0.62
+        else:
+            width += 0.52
+    return width * size
+
+
+def pdf_fit_text(x, y, text, max_width, size=8, min_size=4.5, font="F1", color="#152331"):
+    text = str(text or "")
+    measured = pdf_text_width(text, size)
+    if measured > max_width and measured > 0:
+        size = max(min_size, size * max_width / measured)
+    return pdf_text(x, y, text, round(size, 2), font, color)
+
+
 def pdf_rect(x, y, width, height, color):
     return f"q {pdf_rgb(color)} rg {x:.1f} {y:.1f} {width:.1f} {height:.1f} re f Q"
 
@@ -693,13 +790,6 @@ def wrap_text(text, max_chars):
             current += " " + word
     lines.append(current)
     return lines
-
-
-def pdf_short_sample_id(sample_id, limit=34):
-    sample_id = str(sample_id or "")
-    if len(sample_id) <= limit:
-        return sample_id
-    return sample_id[: limit - 3] + "..."
 
 
 def genotype_by_sample(genotype_rows):
@@ -787,7 +877,7 @@ def build_pdf_pages(sample_rows, genotype_rows, gene_rows, alerts, findings, gen
         ensure(22)
         genotype = genotype_lookup.get(row.get("sample_id", ""), {})
         current.append(pdf_line(40, y + 6, 572, y + 6, "#eef2f6", 0.8))
-        current.append(pdf_text(44, y - 6, pdf_short_sample_id(row.get("sample_id", "")), 8))
+        current.append(pdf_fit_text(44, y - 6, row.get("sample_id", ""), 184, 8))
         current.append(pdf_text(238, y - 6, genotype.get("source", "unknown"), 8))
         current.append(pdf_text(306, y - 6, genotype.get("genotype", "unclassified"), 8))
         current.append(pdf_text(382, y - 6, format_pdf_percent(row.get("genome_breadth_1x", "")), 8))
@@ -808,7 +898,7 @@ def build_pdf_pages(sample_rows, genotype_rows, gene_rows, alerts, findings, gen
         for row in key_rows[:24]:
             ensure(22)
             current.append(pdf_line(40, y + 6, 572, y + 6, "#eef2f6", 0.8))
-            current.append(pdf_text(44, y - 6, pdf_short_sample_id(row.get("sample_id", "")), 8))
+            current.append(pdf_fit_text(44, y - 6, row.get("sample_id", ""), 198, 8))
             current.append(pdf_text(250, y - 6, display_feature_name(row), 8))
             current.append(pdf_text(336, y - 6, format_pdf_percent(row.get("breadth_10x", "")), 8))
             current.append(pdf_text(430, y - 6, f"{to_float(row.get('mean_depth', '')):.0f}x", 8))

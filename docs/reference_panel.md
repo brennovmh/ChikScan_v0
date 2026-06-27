@@ -18,7 +18,7 @@ accession|genotype=<value>|lineage=<value>|source=<wild|vaccine>|country=<value>
 | --- | --- | --- | --- | --- |
 | `AY726732.1` | West African | `Senegal_37997` | wild | Senegal 37997 West African reference. |
 | `NC_004162.2` | ECSA | `S27_African_prototype` | wild | RefSeq S27 African prototype. |
-| `DQ443544.2` | ECSA | `IOL_LR2006_OPY1` | wild | La Reunion 2006 OPY1, Indian Ocean lineage. |
+| `DQ443544.2` | ECSA | `IOL_LR2006_OPY1` | vaccine | La Reunion 2006 OPY1, Indian Ocean lineage vaccine backbone. |
 | `KJ451624.1` | Asian | `Caribbean_99659` | wild | Caribbean Asian genotype reference used in Mexico genome report. |
 | `KP851709.1` | Asian | `Mexico_InDRE51` | wild | Mexico InDRE51 Asian genotype complete genome. |
 | `EF452493.1` | Asian | `AF15561_181_25_parent` | wild | Parent strain for 181/25. |
@@ -26,9 +26,11 @@ accession|genotype=<value>|lineage=<value>|source=<wild|vaccine>|country=<value>
 
 ## Interpretation
 
-The pipeline classifies each consensus as wild-like, vaccine-like, or unknown
-by nearest-reference comparison against this panel. This is a genomic similarity
-classification, not a regulatory determination of vaccine product identity.
+The pipeline uses this panel for genotype assignment and vaccine-reference
+proximity checks. Samples are not reported as vaccine-like solely because a
+vaccine-labeled reference is nearest; divergent samples remain wild and carry a
+note describing the vaccine-like distance threshold. This is a genomic
+similarity screen, not a regulatory determination of vaccine product identity.
 
 For stronger vaccine-strain discrimination, add product-specific references
 when public complete sequences or validated local surrogate sequences are
