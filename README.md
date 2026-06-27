@@ -1,61 +1,104 @@
-<img width="220" alt="ChikScan" src="assets/report/chikscan_logo.png" />
+<p align="center">
+  <img width="260" alt="ChikScan" src="assets/report/chikscan_logo.png" />
+</p>
+
+<p align="center">
+  <a href="https://www.nextflow.io/"><img alt="Nextflow" src="https://img.shields.io/badge/Nextflow-DSL2-23aa62"></a>
+  <img alt="Pipeline status" src="https://img.shields.io/badge/status-development-orange">
+  <img alt="Container support" src="https://img.shields.io/badge/profiles-docker%20%7C%20conda%20%7C%20singularity%20%7C%20apptainer-blue">
+  <img alt="License" src="https://img.shields.io/badge/license-TBD-lightgrey">
+</p>
 
 # ChikScan
 
-ChikScan is a Nextflow DSL2 pipeline for chikungunya virus (CHIKV) sequencing
-analysis. It processes raw FASTQ files into QC outputs, alignments, coverage
-summaries, consensus sequences, variant tables, genotype/source calls,
-phylogeny files, and batch HTML/PDF reports.
+**ChikScan** is a Nextflow DSL2 pipeline for chikungunya virus (CHIKV)
+sequencing analysis. It takes raw FASTQ reads and produces quality-control
+reports, alignments, coverage summaries, consensus sequences, variant tables,
+nearest-reference genotype/source calls, phylogeny files, and batch HTML/PDF
+reports.
 
-The pipeline currently includes:
+The pipeline is built for reproducible CHIKV genomic surveillance workflows,
+with sensible bundled reference assets and explicit options for curated local
+reference panels.
 
-- samplesheet validation
-- optional merge of multiple lanes per sample
-- raw read FastQC
-- fastp trimming/filtering
-- post-trim FastQC
-- batch MultiQC
-- BWA-MEM alignment to validated CHIKV reference
-- sorted/indexed BAM with basic mapping statistics
-- per-base depth and basic genome coverage summary
-- GFF-derived gene/CDS/domain coverage summary, including explicit E2 and E1
-  coverage when annotated
-- consensus FASTA with low-depth masking
-- nucleotide variant CSV table
-- amino-acid mutation CSV table for CDS-overlapping variants
-- per-sample CSV summary across mapping, coverage, consensus, and variants
-- batch-level sample summary CSV
-- nearest-reference CHIKV genotype/lineage CSV
+## Pipeline Summary
+
+ChikScan currently performs:
+
+- samplesheet validation and optional lane merging
+- raw and post-trim read QC with FastQC
+- read trimming/filtering with fastp
+- batch QC aggregation with MultiQC
+- CHIKV reference-panel validation
+- per-sample best-reference selection by read k-mer matching
+- BWA-MEM alignment and SAMtools BAM statistics
+- per-base depth, genome breadth, and GFF-derived gene/domain coverage
+- masked consensus FASTA generation
+- nucleotide variant tables and CDS-overlapping amino-acid mutation tables
+- nearest-reference genotype, lineage, and wild/vaccine source assignment
 - batch consensus distance matrix and UPGMA Newick tree
-- professional batch HTML and PDF reports with coverage plots, source counts,
-  alerts, interpretation notes, E1/E2-aware gene coverage at >=10x, and
-  phylogeny rendering
-- organized per-sample output directories
+- batch HTML/PDF reports with coverage, genotyping, alerts, and phylogeny
 
-## Current Focus
+## Subway Map
 
-- Expand and curate the CHIKV genotype/source reference panel.
-- Improve publication-grade phylogeny rendering.
-- Add richer per-sample report pages and longitudinal/batch comparison plots.
-- Harden automated biological regression tests around known wild/vaccine
-  examples.
+```mermaid
+flowchart LR
+    FASTQ["FASTQ reads"]:::input
+    SHEET["samplesheet.csv"]:::input
+    VALIDATE["Validate samplesheet"]:::qc
+    MERGE["Merge lanes"]:::qc
+    FQC1["FastQC\npre-trim"]:::qc
+    FASTP["fastp\ntrim/filter"]:::qc
+    FQC2["FastQC\npost-trim"]:::qc
+    MQC["MultiQC"]:::qc
+    REFPREP["Validate reference panel"]:::ref
+    SELECT["Select best reference"]:::ref
+    ALIGN["BWA-MEM alignment"]:::align
+    BAM["Sorted BAM\nstats"]:::align
+    DEPTH["Depth + genome coverage"]:::coverage
+    GENE["Gene/domain coverage"]:::coverage
+    CONS["Masked consensus"]:::variants
+    VCF["VCF + variant tables"]:::variants
+    AA["Amino-acid mutations"]:::variants
+    GT["Genotype/source call"]:::interpret
+    TREE["Batch phylogeny"]:::interpret
+    SUMMARY["Sample + batch summaries"]:::report
+    REPORT["HTML/PDF report"]:::report
+    RESULTS["Results directory"]:::report
 
-## Input
+    SHEET --> VALIDATE
+    FASTQ --> VALIDATE --> MERGE --> FQC1 --> FASTP --> FQC2 --> SELECT
+    FQC1 --> MQC
+    FASTP --> MQC
+    FQC2 --> MQC
+    REFPREP --> SELECT --> ALIGN --> BAM --> DEPTH
+    DEPTH --> GENE
+    DEPTH --> CONS --> VCF --> AA
+    CONS --> GT
+    CONS --> TREE
+    BAM --> SUMMARY
+    DEPTH --> SUMMARY
+    GENE --> SUMMARY
+    VCF --> SUMMARY
+    SUMMARY --> REPORT
+    GT --> REPORT
+    TREE --> REPORT
+    MQC --> RESULTS
+    REPORT --> RESULTS
 
-Create a CSV samplesheet:
-
-```csv
-sample,fastq_1,fastq_2
-sample_1,/path/sample_1_R1.fastq.gz,/path/sample_1_R2.fastq.gz
-sample_2,/path/sample_2_R1.fastq.gz,/path/sample_2_R2.fastq.gz
+    classDef input fill:#f5f5f5,stroke:#555,color:#111;
+    classDef qc fill:#e8f4ff,stroke:#2b6cb0,color:#111;
+    classDef ref fill:#fff4d6,stroke:#b7791f,color:#111;
+    classDef align fill:#efe8ff,stroke:#6b46c1,color:#111;
+    classDef coverage fill:#e6fffa,stroke:#2c7a7b,color:#111;
+    classDef variants fill:#ffe8ec,stroke:#c53030,color:#111;
+    classDef interpret fill:#eafbea,stroke:#2f855a,color:#111;
+    classDef report fill:#f0f0ff,stroke:#434190,color:#111;
 ```
 
-For single-end data, leave `fastq_2` empty.
+## Quick Start
 
-If a sample has multiple lanes, add one row per lane with the same `sample`
-name. ChikScan will merge them before analysis.
-
-## Run
+Run ChikScan with Docker:
 
 ```bash
 nextflow run . \
@@ -64,13 +107,63 @@ nextflow run . \
   --outdir results
 ```
 
-ChikScan ships with default reference assets:
+Run the bundled lightweight test dataset:
+
+```bash
+nextflow run . -profile docker,test
+```
+
+Print the built-in help message:
+
+```bash
+nextflow run . --help
+```
+
+## Requirements
+
+- Nextflow `>=24.04.0`
+- One supported software environment:
+  - Docker
+  - Conda
+  - Singularity
+  - Apptainer
+
+Docker is the recommended profile for routine local execution:
+
+```bash
+nextflow run . -profile docker --input samplesheet.csv --outdir results
+```
+
+## Input
+
+ChikScan expects a CSV samplesheet with the following columns:
+
+```csv
+sample,fastq_1,fastq_2
+sample_1,/path/sample_1_R1.fastq.gz,/path/sample_1_R2.fastq.gz
+sample_2,/path/sample_2_R1.fastq.gz,/path/sample_2_R2.fastq.gz
+```
+
+For single-end data, leave `fastq_2` empty:
+
+```csv
+sample,fastq_1,fastq_2
+sample_1,/path/sample_1.fastq.gz,
+```
+
+For multiple sequencing lanes, add one row per lane with the same `sample`
+name. ChikScan merges lanes before downstream analysis.
+
+## Reference Assets
+
+ChikScan ships with default CHIKV reference files:
 
 - `assets/reference/NC_004162.2.fasta`
 - `assets/reference/NC_004162.2.gff`
 - `assets/reference/chikv_genotype_references.fasta`
+- `assets/reference/chikv_phylogeny_dataset.fasta`
 
-You can override them when needed:
+Override references when using a curated local panel:
 
 ```bash
 nextflow run . \
@@ -79,82 +172,133 @@ nextflow run . \
   --outdir results \
   --reference_fasta references/chikv_panel.fasta \
   --reference_gff references/chikv_panel.gff \
-  --genotype_references references/chikv_genotypes.fasta
+  --genotype_references references/chikv_genotype_panel.fasta \
+  --phylogeny_references references/chikv_phylogeny_panel.fasta
 ```
 
-For surveillance-grade genotype and wild/vaccine calls, use a curated
-multi-record genotype FASTA whose headers include labels such as
-`|genotype=ECSA|lineage=IOL|source=wild` or
-`|genotype=Asian|lineage=vaccine-strain|source=vaccine`.
-An initial curated panel is provided at
-`assets/reference/chikv_genotype_references.fasta`; provenance and
-interpretation notes are documented in `docs/reference_panel.md`.
+Genotype reference headers may include machine-readable metadata:
 
-Run a lightweight configuration check:
-
-```bash
-nextflow run . --help
+```text
+accession|genotype=ECSA|lineage=IOL|source=wild|country=Brazil|year=2024
 ```
 
-Development checks and the focused Docker smoke test are documented in
-`docs/development.md`.
+See [Reference Panel](docs/reference_panel.md) for panel contents and
+interpretation notes.
 
 ## Outputs
 
-Current outputs:
+The main output directory is organized by batch-level reports, pipeline
+metadata, reference-panel outputs, and per-sample result folders:
 
 ```text
-<outdir>/
+results/
 ├── batch_qc/
 │   └── multiqc/
+├── batch_reports/
+│   └── phylogeny/
 ├── pipeline_info/
 ├── reference_panel/
-├── batch_reports/
-└── <sample>/
-    ├── fastq/
-    │   └── trimmed/
-    ├── bam/
+└── <sample_id>/
     ├── assembly/
-    ├── genotyping/
-    ├── reference_selection/
+    ├── bam/
     ├── coverage/
+    ├── fastq/
+    ├── genotyping/
+    ├── qc/
+    ├── reference_selection/
     ├── summary/
-    ├── variant_calling/
-    ├── log/
-    │   └── fastp/
-    └── qc/
-        ├── fastp/
-        └── fastqc/
-            ├── post_trim/
-            └── pre_trim/
+    └── variant_calling/
 ```
 
-Reference panel preparation validates FASTA records, optional GFF
-seqids, and writes:
+Key files include:
 
-```text
-reference_panel/reference.fasta
-reference_panel/reference.gff
-reference_panel/reference_panel.csv
-reference_panel/genotype_references.fasta
-reference_panel/genotype_reference_panel.csv
+- `batch_reports/chikscan_report.html`
+- `batch_reports/chikscan_report.pdf`
+- `batch_reports/sample_summary.csv`
+- `batch_reports/chikscan_phylogeny.svg`
+- `<sample_id>/assembly/*.consensus.fasta`
+- `<sample_id>/coverage/*.coverage_summary.csv`
+- `<sample_id>/coverage/*.gene_coverage.csv`
+- `<sample_id>/genotyping/*.genotype.csv`
+- `<sample_id>/variant_calling/*.variants.csv`
+- `<sample_id>/variant_calling/*.aa_mutations.csv`
+- `batch_qc/multiqc/multiqc_report.html`
+- `pipeline_info/execution_report.html`
+- `pipeline_info/execution_timeline.html`
+- `pipeline_info/software_versions.yml`
+
+See [Output Documentation](docs/output.md) for the full output structure.
+
+## Parameters
+
+### Required
+
+| Parameter | Description |
+| --- | --- |
+| `--input` | CSV samplesheet with `sample`, `fastq_1`, and `fastq_2` columns. |
+| `--outdir` | Output directory. |
+
+### Reference Options
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `--reference_fasta` | `assets/reference/NC_004162.2.fasta` | FASTA reference panel used by downstream CHIKV modules. |
+| `--reference_gff` | `assets/reference/NC_004162.2.gff` | GFF annotation used for gene/domain coverage and amino-acid mutation annotation. |
+| `--genotype_references` | `assets/reference/chikv_genotype_references.fasta` | Curated FASTA used for nearest-reference genotype assignment. |
+| `--phylogeny_references` | `assets/reference/chikv_phylogeny_dataset.fasta` | Reference dataset used for batch phylogeny. |
+
+### Workflow Options
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `--skip_fastqc` | `false` | Skip FastQC before and after trimming. |
+| `--skip_fastp` | `false` | Skip fastp trimming/filtering. |
+| `--skip_multiqc` | `false` | Skip MultiQC aggregation. |
+| `--skip_reference_prep` | `false` | Skip reference panel validation. |
+| `--skip_alignment` | `false` | Skip BWA-MEM alignment and BAM processing. |
+| `--skip_coverage` | `false` | Skip per-base depth and coverage summary. |
+| `--skip_consensus` | `false` | Skip variant calling and consensus FASTA generation. |
+| `--skip_genotyping` | `false` | Skip nearest-reference genotype/source assignment. |
+| `--skip_phylogeny` | `false` | Skip batch distance-tree generation. |
+| `--skip_report` | `false` | Skip final batch HTML/PDF report generation. |
+| `--min_consensus_depth` | `10` | Minimum depth required to keep a consensus base unmasked. |
+| `--min_phylogeny_breadth_1x` | `0.8` | Minimum 1x genome breadth required to include a sample in phylogeny. |
+
+## Profiles
+
+| Profile | Use case |
+| --- | --- |
+| `docker` | Recommended local/containerized execution. |
+| `conda` | Conda-based execution. |
+| `singularity` | Singularity execution on HPC systems. |
+| `apptainer` | Apptainer execution on HPC systems. |
+| `test` | Uses the bundled samplesheet and test FASTQ files. |
+
+Profiles can be combined:
+
+```bash
+nextflow run . -profile docker,test
 ```
 
-Batch reports include:
+## Documentation
 
-```text
-batch_reports/sample_summary.csv
-batch_reports/chikscan_report.html
-batch_reports/chikscan_report.pdf
-batch_reports/chikscan_phylogeny.svg
-batch_reports/phylogeny/chikscan.alignment.fasta
-batch_reports/phylogeny/chikscan.distance_matrix.csv
-batch_reports/phylogeny/chikscan.phylogeny_metadata.csv
-batch_reports/phylogeny/chikscan.tree.nwk
-```
+- [Architecture](docs/architecture.md)
+- [Output Documentation](docs/output.md)
+- [Reference Panel](docs/reference_panel.md)
+- [Development Notes](docs/development.md)
+- [Changelog](CHANGELOG.md)
+- [Citations](CITATIONS.md)
 
-## Development Status
+## Current Status
 
-ChikScan is an executable development pipeline. Genotype and wild/vaccine
-source assignment are implemented as nearest-reference comparisons and are only
-as complete as the supplied curated genotype FASTA.
+ChikScan is an executable development pipeline. Genotype and source assignment
+are implemented as nearest-reference comparisons and depend on the supplied
+curated reference FASTA. Phylogeny generation uses the bundled curated CHIKV
+dataset by default and excludes low-coverage sample consensuses according to
+`--min_phylogeny_breadth_1x`.
+
+## Citation
+
+Please cite ChikScan and the underlying tools used in your analysis. Tool-level
+citations are tracked in [CITATIONS.md](CITATIONS.md) and will be expanded as
+modules and software versions are finalized.
