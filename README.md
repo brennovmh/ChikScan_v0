@@ -43,20 +43,6 @@ ChikScan currently performs:
 
 ![ChikScan metro map](docs/chikscan_metro.svg)
 
-The editable map source is stored in `docs/chikscan_metro.mmd` for
-[`nf-metro`](https://github.com/pinin4fjords/nf-metro). The checked-in SVG is a
-lightweight static version for README rendering.
-
-```bash
-python3 -m pip install --user nf-metro
-
-nf-metro render docs/chikscan_metro.mmd \
-  -o docs/chikscan_metro.svg \
-  --format svg \
-  --theme light \
-  --logo assets/report/chikscan_logo.png
-```
-
 ## Quick Start
 
 Run ChikScan directly from GitHub with Docker. No local clone is required:
@@ -68,9 +54,6 @@ nextflow run brennovmh/ChikScan \
   --input samplesheet.csv \
   --outdir results
 ```
-
-Nextflow uses the `owner/repository` form for GitHub-hosted pipelines, so the
-public pipeline name is `brennovmh/ChikScan` rather than just `ChikScan`.
 
 Run the bundled lightweight test dataset:
 
@@ -92,12 +75,6 @@ nextflow run brennovmh/ChikScan -r main --help
   - Conda
   - Singularity
   - Apptainer
-
-Docker is the recommended profile for routine local execution:
-
-```bash
-nextflow run brennovmh/ChikScan -r main -profile docker --input samplesheet.csv --outdir results
-```
 
 ## Input
 
@@ -176,23 +153,6 @@ results/
     └── variant_calling/
 ```
 
-Key files include:
-
-- `batch_reports/chikscan_report.html`
-- `batch_reports/chikscan_report.pdf`
-- `batch_reports/sample_summary.csv`
-- `batch_reports/chikscan_phylogeny.svg`
-- `<sample_id>/assembly/*.consensus.fasta`
-- `<sample_id>/coverage/*.coverage_summary.csv`
-- `<sample_id>/coverage/*.gene_coverage.csv`
-- `<sample_id>/genotyping/*.genotype.csv`
-- `<sample_id>/variant_calling/*.variants.csv`
-- `<sample_id>/variant_calling/*.aa_mutations.csv`
-- `batch_qc/multiqc/multiqc_report.html`
-- `pipeline_info/execution_report.html`
-- `pipeline_info/execution_timeline.html`
-- `pipeline_info/software_versions.yml`
-
 See [Output Documentation](docs/output.md) for the full output structure.
 
 ## Parameters
@@ -263,3 +223,8 @@ with `.`.
 Please cite ChikScan and the underlying tools used in your analysis. Tool-level
 citations are tracked in [CITATIONS.md](CITATIONS.md) and will be expanded as
 modules and software versions are finalized.
+
+## Disclaimer
+
+The pipeline logo is initially generated through ChatGPT's new 4o Image
+Generation function using the pipeline introduction as the prompt.
