@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="520" viewBox="0 0 1600 520" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="460" viewBox="0 0 1600 460" role="img" aria-labelledby="title desc">
   <title id="title">ChikScan metro map</title>
   <desc id="desc">Metro-style overview of the ChikScan workflow, showing input FASTQ files, quality control, reference preparation, alignment, coverage, consensus, variant analysis, interpretation, and reports.</desc>
   <style>
     text{font-family:Inter,Arial,Helvetica,sans-serif;fill:#1f2933;letter-spacing:0}
     .page{fill:#ffffff}
     .panel{fill:#f8fafc;stroke:#d9e2ec;stroke-width:1}
-    .title{font-size:26px;font-weight:800}
-    .subtitle{font-size:14px;font-weight:600;fill:#52616f}
     .section-title{font-size:14px;font-weight:800;fill:#334e68}
     .station-label{font-size:12px;font-weight:700;fill:#273444}
     .small{font-size:11px;font-weight:700;fill:#52616f}
@@ -24,10 +22,8 @@
     .badge{fill:#fff;stroke:#d9e2ec;stroke-width:1}
   </style>
 
-  <rect width="1600" height="520" class="page"/>
-  <text x="36" y="44" class="title">ChikScan workflow map</text>
-  <text x="36" y="68" class="subtitle">From sequencing reads to CHIKV surveillance reports</text>
-
+  <rect width="1600" height="460" class="page"/>
+  <g transform="translate(0 -60)">
   <rect x="36" y="96" width="146" height="290" rx="8" class="panel"/>
   <rect x="216" y="96" width="286" height="290" rx="8" class="panel"/>
   <rect x="536" y="96" width="210" height="290" rx="8" class="panel"/>
@@ -138,5 +134,6 @@
     <text x="978" y="5" class="station-label">Interpretation</text>
     <line x1="1152" y1="0" x2="1202" y2="0" class="connector report"/>
     <text x="1216" y="5" class="station-label">Reporting</text>
+  </g>
   </g>
 </svg>

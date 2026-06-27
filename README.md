@@ -39,8 +39,6 @@ ChikScan currently performs:
 - batch consensus distance matrix and UPGMA Newick tree
 - batch HTML/PDF reports with coverage, genotyping, alerts, and phylogeny
 
-## Subway Map
-
 ![ChikScan metro map](docs/chikscan_metro.svg)
 
 ## Quick Start
